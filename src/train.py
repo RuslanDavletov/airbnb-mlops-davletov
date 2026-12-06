@@ -7,6 +7,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.pipeline import Pipeline
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import (
     mean_absolute_error,
     mean_squared_error,
@@ -107,6 +108,16 @@ def build_preprocessor():
         ("cat", categorical_transformer, CATEGORICAL)
     ])
 
+def build_pipeline():
+    return Pipeline([
+        ("preprocessor", build_preprocessor()),
+        ("model", RandomForestRegressor(
+            n_estimators=100,
+            min_samples_leaf=3,
+            random_state=42,
+            n_jobs=-1
+        ))
+    ])
 
 def metrics(y_true, y_pred):
     """Расчёт метрик качества регрессии."""
@@ -122,3 +133,4 @@ def metrics(y_true, y_pred):
             r2_score(y_true, y_pred)
         )
     }
+    
