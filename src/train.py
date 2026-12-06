@@ -1,0 +1,124 @@
+"""Подготовка данных, обучение и оценка модели Airbnb."""
+
+import numpy as np
+import pandas as pd
+
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score
+)
+
+
+# Числовые признаки
+NUMERIC = [
+    "latitude",
+    "longitude",
+    "accommodates",
+    "bathrooms",
+    "bedrooms",
+    "beds",
+    "minimum_nights"
+]
+
+
+# Категориальные признаки
+CATEGORICAL = [
+    "neighbourhood_cleansed",
+    "property_type",
+    "room_type"
+]
+
+
+# Все входные признаки и целевая переменная
+FEATURES = NUMERIC + CATEGORICAL
+
+TARGET = "price"
+
+
+def split_data(df):
+    """Разделение данных по датам выгрузки."""
+
+    required = set(FEATURES + [TARGET, "snapshot_date"])
+    missing = required - set(df.columns)
+
+    if missing:
+        raise ValueError(
+            f"Отсутствуют колонки: {sorted(missing)}"
+        )
+
+    dates = pd.to_datetime(
+        df["snapshot_date"],
+        errors="raise"
+    ).dt.normalize()
+
+    X = df[FEATURES].copy()
+    y = pd.to_numeric(df[TARGET], errors="raise")
+
+    if not np.isfinite(y).all() or (y <= 0).any():
+        raise ValueError("Обнаружены некорректные цены")
+
+    train_mask = dates == "2026-03-21"
+    val_mask = dates == "2026-06-19"
+    test_mask = dates == "2026-09-17"
+
+    if not (train_mask | val_mask | test_mask).all():
+        raise ValueError("Обнаружены неожиданные даты выгрузки")
+
+    if not all(mask.any() for mask in [
+        train_mask, val_mask, test_mask
+    ]):
+        raise ValueError("Одна из выборок пуста")
+
+    return (
+        X.loc[train_mask],
+        X.loc[val_mask],
+        X.loc[test_mask],
+        y.loc[train_mask],
+        y.loc[val_mask],
+        y.loc[test_mask]
+    )
+
+
+def build_preprocessor():
+    """Создание предобработчика признаков."""
+
+    numeric_transformer = SimpleImputer(
+        strategy="median"
+    )
+
+    categorical_transformer = Pipeline([
+        (
+            "impute",
+            SimpleImputer(strategy="most_frequent")
+        ),
+        (
+            "encode",
+            OneHotEncoder(handle_unknown="ignore")
+        )
+    ])
+
+    return ColumnTransformer([
+        ("num", numeric_transformer, NUMERIC),
+        ("cat", categorical_transformer, CATEGORICAL)
+    ])
+
+
+def metrics(y_true, y_pred):
+    """Расчёт метрик качества регрессии."""
+
+    return {
+        "MAE": float(
+            mean_absolute_error(y_true, y_pred)
+        ),
+        "RMSE": float(
+            np.sqrt(mean_squared_error(y_true, y_pred))
+        ),
+        "R2": float(
+            r2_score(y_true, y_pred)
+        )
+    }
