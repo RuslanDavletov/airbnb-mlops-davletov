@@ -1,6 +1,8 @@
 
 # Airbnb MLOps
 
+[![CI](https://github.com/RuslanDavletov/airbnb-mlops-davletov/actions/workflows/ci.yaml/badge.svg)](https://github.com/RuslanDavletov/airbnb-mlops-davletov/actions/workflows/ci.yaml)
+
 Индивидуальный ML-проект по прогнозированию стоимости аренды жилья в Лондоне на основе данных Inside Airbnb.
 
 ## Задача
@@ -248,6 +250,28 @@ python -m pytest -v
 
 Тестирование выполняется на небольшом искусственном наборе данных 
 без подключения к S3, полного обучения модели и запуска Docker.
+
+## Continuous Integration (CI)
+
+В проекте реализована автоматическая проверка кода с помощью GitHub Actions.
+
+Конфигурация Workflow: `.github/workflows/ci.yaml`.
+
+CI запускается автоматически при отправке изменений в репозиторий (`push`) и при событиях Pull Request (`pull_request`).
+
+Этапы выполнения:
+
+1. Получение исходного кода репозитория.
+2. Подготовка окружения Ubuntu и Python 3.11.
+3. Восстановление кэша pip.
+4. Установка зависимостей из `requirements-dev.txt`.
+5. Выполнение автоматических тестов с помощью pytest.
+
+Тестирование выполняется независимо от локального окружения, без подключения к реальному S3 и запуска Docker-контейнеров.
+
+Результат первого запуска CI: 16 успешно пройденных тестов, 0 ошибок. Время тестирования — 0,37 секунды.
+
+Результаты автоматических проверок доступны во вкладке [Actions](https://github.com/RuslanDavletov/airbnb-mlops-davletov/actions).
 
 
 ## Технологии
