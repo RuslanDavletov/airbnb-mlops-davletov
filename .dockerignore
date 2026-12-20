@@ -1,0 +1,16 @@
+.git/
+.vscode/
+.venv/
+
+.env
+.env.*
+**/.env
+**/secretkeys.py
+
+**/__pycache__/
+**/.ipynb_checkpoints/
+.pytest_cache/
+
+data/
+artifacts/
+notebooks/

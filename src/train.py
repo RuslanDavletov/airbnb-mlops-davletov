@@ -2,6 +2,9 @@
 
 import numpy as np
 import pandas as pd
+import os
+import pickle
+from pathlib import Path
 
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
@@ -14,6 +17,7 @@ from sklearn.metrics import (
     r2_score
 )
 
+from src.data import read_data
 
 # Числовые признаки
 NUMERIC = [
@@ -133,4 +137,43 @@ def metrics(y_true, y_pred):
             r2_score(y_true, y_pred)
         )
     }
-    
+
+def main():
+    """Запуск полного процесса обучения модели."""
+
+    df = read_data()
+    print(f"Строк до очистки: {len(df)}")
+
+    df = df.drop_duplicates().reset_index(drop=True)
+
+    if df.duplicated(["listing_id", "snapshot_date"]).any():
+        raise ValueError("Повторные ID внутри снимка")
+
+    print(f"Строк после очистки: {len(df)}")
+
+    X_train, X_val, X_test, y_train, y_val, y_test = split_data(df)
+
+    pipeline = build_pipeline()
+
+    print("Обучение модели...")
+    pipeline.fit(X_train, y_train)
+
+    print("Validation:", metrics(y_val, pipeline.predict(X_val)))
+    print("Test:", metrics(y_test, pipeline.predict(X_test)))
+
+    root = Path(__file__).resolve().parents[1]
+
+    model_path = Path(
+        os.getenv("MODEL_PATH") or root / "artifacts" / "model.pkl"
+    )
+
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with model_path.open("wb") as file:
+        pickle.dump(pipeline, file, protocol=pickle.HIGHEST_PROTOCOL)
+
+    print(f"Модель сохранена: {model_path}")
+
+
+if __name__ == "__main__":
+    main()
