@@ -1,24 +1,232 @@
+
 # Airbnb MLOps
 
-Индивидуальный ML-проект по прогнозированию стоимости аренды жилья на основе данных Inside Airbnb.
+Индивидуальный ML-проект по прогнозированию стоимости аренды жилья в Лондоне на основе данных Inside Airbnb.
 
 ## Задача
 
-Регрессия: прогнозирование стоимости аренды жилья за одну ночь.
+Задача регрессии: прогнозирование стоимости аренды жилья за одну ночь на основе характеристик объекта недвижимости.
 
 ## Данные
 
-Источник: Inside Airbnb.
+Источник: Inside Airbnb, London.
 
-Данные загружаются непосредственно из S3 с использованием boto3.
+Данные загружаются непосредственно из S3 с помощью boto3.
+
+После удаления дубликатов в выборке содержится 19 191 наблюдение.
+
+Разделение данных выполняется по времени:
+
+| Выборка | Дата | Наблюдения |
+|---|---|---:|
+| Train | 21.03.2026 | 5 724 |
+| Validation | 19.06.2026 | 6 846 |
+| Test | 17.09.2026 | 6 621 |
+
+Целевая переменная: `price`.
+
+Числовые признаки:
+- latitude
+- longitude
+- accommodates
+- bathrooms
+- bedrooms
+- beds
+- minimum_nights
+
+Категориальные признаки:
+- neighbourhood_cleansed
+- property_type
+- room_type
+
+## Модель
+
+Используется RandomForestRegressor с предварительной обработкой признаков через sklearn Pipeline и ColumnTransformer.
+
+Обработка включает заполнение пропусков и OneHotEncoder для категориальных признаков.
+
+Результаты на тестовой выборке:
+
+| Метрика | Значение |
+|---|---:|
+| MAE | 86,98 |
+| RMSE | 372,66 |
+| R² | 0,367 |
+
+Снижение MAE относительно медианного Baseline составляет 40,2%.
+
+## Структура проекта
+
+```text
+airbnb-mlops-davletov/
+├── notebooks/
+│   ├── 01_read_data.ipynb
+│   ├── 02_training.ipynb
+│   └── 03_pipeline.ipynb
+├── src/
+│   ├── __init__.py
+│   ├── data.py
+│   ├── train.py
+│   └── api.py
+├── docker/
+│   ├── Dockerfile.train
+│   └── Dockerfile.api
+├── artifacts/
+│   └── model.pkl
+├── compose.yaml
+├── requirements.txt
+├── requirements-dev.txt
+├── .env.example
+├── .dockerignore
+├── .gitignore
+└── README.md
+```
+
+## Настройка окружения
+
+Для локальной разработки используется Python 3.11.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+```
+
+## Настройка доступа к S3
+
+Создать файл `.env` на основе `.env.example`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Заполнить переменные окружения параметрами предоставленного S3-хранилища:
+
+| Переменная | Назначение |
+|---|---|
+| KEY_ID | Идентификатор ключа доступа |
+| ACCESS_KEY | Секретный ключ доступа |
+| S3_BUCKET | Название бакета |
+| S3_KEY | prepared/listings.csv |
+| S3_ENDPOINT_URL | Адрес S3-совместимого хранилища |
+| S3_REGION | Регион хранилища |
+
+Файл `.env` не добавляется в Git и Docker-образы.
+
+## Обучение модели
+
+Обучение и исследование данных представлены в ноутбуке `notebooks/02_training.ipynb`.
+
+Создание, обучение и сериализация sklearn Pipeline представлены в `notebooks/03_pipeline.ipynb`.
+
+Для автоматического обучения без Jupyter:
+
+```powershell
+$env:MODEL_PATH = "artifacts/model.pkl"
+python -m src.train
+```
+
+Обученная модель сохраняется в файл `artifacts/model.pkl`.
+
+## Запуск через Docker Compose
+
+Необходимо установить Docker Desktop и настроить файл `.env`.
+
+В корне проекта выполнить:
+
+```powershell
+docker compose up --build -d
+```
+
+Docker Compose запускает два сервиса:
+
+- `train` — чтение данных из S3, обучение, оценка и сохранение Pipeline;
+- `api` — загрузка обученной модели и получение прогнозов через FastAPI.
+
+Модель передаётся между контейнерами через общий именованный Volume `model-data`.
+
+API запускается только после успешного завершения обучения.
+
+Проверка состояния контейнеров:
+
+```powershell
+docker compose ps -a
+```
+
+Ожидаемое состояние:
+
+- train — Exited (0);
+- api — Running (healthy).
+
+Просмотр логов:
+
+```powershell
+docker compose logs train api
+```
+
+## Использование API
+
+Swagger UI:
+
+http://localhost:8000/docs
+
+Проверка работоспособности:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/health"
+```
+
+Пример получения прогноза стоимости аренды:
+
+```powershell
+$body = @{
+    latitude = 51.5074;
+    longitude = -0.1278;
+    accommodates = 4;
+    bathrooms = 1;
+    bedrooms = 2;
+    beds = 2;
+    minimum_nights = 3;
+    neighbourhood_cleansed = "Westminster";
+    property_type = "Entire rental unit";
+    room_type = "Entire home/apt"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Uri "http://localhost:8000/predict" -Method Post -ContentType "application/json" -Body $body
+```
+
+Пример ответа:
+
+```json
+{
+  "predicted_price": 532.9614549999999
+}
+```
+
+## Остановка приложения
+
+```powershell
+docker compose down
+```
+
+Именованный Volume с моделью сохраняется.
+
+Для повторного обучения и запуска API необходимо выполнить:
+
+```powershell
+docker compose down
+docker compose up --build -d
+```
 
 ## Технологии
 
 - Python 3.11
 - pandas
-- boto3
+- NumPy
 - scikit-learn
+- boto3
 - Jupyter Notebook
 - FastAPI
-- Docker
-- Docker Compose
+- Pydantic
+- Docker и Docker Compose
+- Git и GitHub
