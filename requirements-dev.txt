@@ -6,3 +6,5 @@ pytest==8.3.5
 httpx==0.28.1
 
 mlflow==3.7.0
+streamlit==1.68.0
+plotly==6.5.0
